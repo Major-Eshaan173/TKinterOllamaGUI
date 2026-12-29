@@ -1,30 +1,36 @@
-
 import tkinter as tk
+from tkinter import messagebox
+from tkinter import ttk
 from ollama import Client
+model = None
 def Generate(inputbox):
-    global client
+    try:
+        global client
 
-    text = inputbox.get("1.0", "end-1c")
+        text = inputbox.get("1.0", "end-1c")
 
-    response = client.chat(
-        model=llm,
-        messages=[
-            {
-                "role": "user",
-                "content": text
-            }
-        ]
+        response = client.chat(
+            model=llm,
+            messages=[
+                {
+                    "role": "user",
+                    "content": text
+                }
+            ]
+        )
+
+        LLMresponse.delete("1.0", tk.END)
+        LLMresponse.insert(
+        tk.END,
+        response["message"]["content"]
     )
-
-    LLMresponse.delete("1.0", tk.END)
-    LLMresponse.insert(
-    tk.END,
-    response["message"]["content"]
-)
+    except Exception as e:
+        messagebox.showerror("Error", f"Failed to generate response:\n{e}")
 client = None
 
 def SetServer(serverURL):
     global client
+    global model
 
     if not serverURL.startswith(("http://", "https://")):
         serverURL = "http://" + serverURL
@@ -33,19 +39,25 @@ def SetServer(serverURL):
         client = Client(host=serverURL)
 
         models = client.list()
+        model = models["models"] if isinstance(models, dict) else models.models
 
-        
-        LLMlist.delete("1.0", tk.END)
+        model_names = []
+        for item in model:
+            if isinstance(item, dict):
+                name = item.get("name") or item.get("model")
+            else:
+                name = getattr(item, "model", None) or getattr(item, "name", None)
+            if name:
+                model_names.append(name)
 
-       
-        for model in models["models"]:
-            LLMlist.insert(tk.END, model["model"] + "\n")
+        LLMsel.configure(values=model_names)
+        LLMsel.set(model_names[0] if model_names else "")
+        SetLLM()
 
-        print("Connected!")
+        messagebox.showinfo("Connection Successful", f"Connected to Ollama server at {serverURL}")
 
     except Exception as e:
-        LLMlist.delete("1.0", tk.END)
-        LLMlist.insert(tk.END, f"Connection failed:\n{e}")
+        messagebox.showerror("Connection Error", f"Failed to connect to Ollama server:\n{e}")
 llm = None
 
 def SetLLM():
@@ -54,26 +66,22 @@ def SetLLM():
 
 
 root=tk.Tk()
-root.geometry("500x500")
+root.geometry("500x550")
 root.title("Ollama Local LLM Access")
 LLMresponse=tk.Text(root, height=12, width=50, font=("Arial", 12))
 LLMresponse.pack(padx=20)
 UserPrompt = tk.Text(root, height=3, width=50, font=("Arial", 12))
 UserPrompt.pack(padx=20, pady=10)
-SendButton = tk.Button(root, text="➤", command=lambda: Generate(UserPrompt))
+SendButton = ttk.Button(root, text="➤", command=lambda: Generate(UserPrompt))
 SendButton.pack(padx=20, pady=10)
-HostLabel=tk.Label(root, text="Host for Ollama", font=('Arial', 11))
+HostLabel=ttk.Label(root, text="Host for Ollama", font=('Arial', 11))
 HostLabel.pack(padx=20, pady=10)
-HostServer = tk.Entry()
+HostServer = ttk.Entry()
 HostServer.pack(padx=20, pady=10)
-HostButton=tk.Button(root, text="Set", command=lambda: SetServer(HostServer.get()))
+HostButton=ttk.Button(root, text="Set", command=lambda: SetServer(HostServer.get()))
 HostButton.pack(padx=20, pady=10)
-LLMWindow = tk.Toplevel(root)
-LLMWindow.geometry("400x500")
-LLMWindow.title("LLMs Available")
-LLMlist=tk.Text(LLMWindow)
-LLMlist.pack()
-LLMsel=tk.Entry(root)
+LLMsel=ttk.Combobox(root, state="readonly")
 LLMsel.pack()
-LLMButton=tk.Button(root, text="Set", command=lambda: SetLLM())
-LLMButton.pack()
+LLMsel.bind("<<ComboboxSelected>>", lambda event: SetLLM())
+root.mainloop()
+exitwindow = tk.Tk()
